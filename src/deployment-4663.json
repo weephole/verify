@@ -1,0 +1,30 @@
+{
+  "chainId": 4663,
+  "name": "Robinhood Chain",
+  "contracts": {
+    "WeepholePass": "0xd67857cd2f52114820B7B49966032785320134e3",
+    "WeepholeRegistry": "0xf316597654286C39dC880270360bBd20710c7976"
+  },
+  "deployed": {
+    "WeepholeRegistry": {
+      "block": 124849616,
+      "tx": "0xb187c23cbadfeade2d4f9a5eea732b13494271eb32ee5104239ad4ac0118f7a5"
+    },
+    "WeepholePass": {
+      "block": 124849626,
+      "tx": "0x0129bc8f529b100b7f35a3533632b7be440b70e7b8215f7cd6fd6c1aa7239fc2"
+    }
+  },
+  "roles": {
+    "owner": "0x45349F810FB34D96BDbf9e2c8f43f2a3858e5Ee8",
+    "treasury": "0xFD55BEE222b01A1bf3De761973f730561a01730C",
+    "attester": "0x28b68c242f26d559893b49A9a3982cac3da19549"
+  },
+  "parameters": {
+    "passPriceUsd8": "1500000000",
+    "passPeriodSeconds": 2592000
+  },
+  "external": {
+    "ChainlinkEthUsd": "0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9"
+  }
+}
