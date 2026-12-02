@@ -1,7 +1,7 @@
 {
   "name": "weephole-verify",
   "version": "1.0.0",
-  "description": "Checks Weephole's live Robinhood Chain deployment and public API from your own machine.",
+  "description": "Checks Weephole's live Robinhood Chain and Elysium deployments and public API from your own machine.",
   "license": "MIT",
   "type": "module",
   "scripts": { "verify": "tsx src/verify.ts", "typecheck": "tsc --noEmit" },

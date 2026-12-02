@@ -1,0 +1,46 @@
+{
+  "chainId": 99901,
+  "name": "Elysium",
+  "contracts": {
+    "WeepholeFeed": "0xd67857cd2f52114820B7B49966032785320134e3",
+    "WeepholePass": "0x23076B109fB4657B2023805ac77D3c09C2936526",
+    "WeepholeReview": "0xb2B96dEEb0C406A9c4d2ac79841DC81FAf2914E3"
+  },
+  "deployed": {
+    "WeepholeFeed": {
+      "block": 14639987,
+      "tx": "0x6766c77b7912b8c3d64d53b74250a4771ce418c5bb560a058edea30f3a0729c2"
+    },
+    "WeepholePass": {
+      "block": 14639993,
+      "tx": "0xc36174992848ce20a8dfddb7a3395ebfcba772cf920cc6e0a45369527a43563c"
+    },
+    "WeepholeReview": {
+      "block": 15406612,
+      "tx": "0x675e0ab18328a188a68d4fa1f2c0a812ca2be7e9c5fc180100a44329e6e06c42"
+    }
+  },
+  "roles": {
+    "owner": "0x45349F810FB34D96BDbf9e2c8f43f2a3858e5Ee8",
+    "treasury": "0xFD55BEE222b01A1bf3De761973f730561a01730C",
+    "keeper": "0x4E0fd8E14403b573270B36e5ab2EdfF6F683Ba21"
+  },
+  "parameters": {
+    "passPriceUsd8": "1500000000",
+    "passPeriodSeconds": 2592000,
+    "reviewPackages": {
+      "1": {
+        "name": "Token Review",
+        "priceUsd8": "4900000000"
+      },
+      "2": {
+        "name": "Project Review",
+        "priceUsd8": "14900000000"
+      },
+      "3": {
+        "name": "Protocol Review",
+        "priceUsd8": "39900000000"
+      }
+    }
+  }
+}

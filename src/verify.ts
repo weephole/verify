@@ -1,21 +1,23 @@
 /**
- * Checks Weephole on Robinhood Chain (chain ID 4663) from your own machine: every contract has code where the
- * deployment file says, the contracts point at the owner, treasury, attester and ETH/USD feed it lists, the pass costs
- * $15 in ETH at the feed's price, and the public API answers with cards that follow the published scoring rules.
- * Nothing is signed or sent.
+ * Checks Weephole on Robinhood Chain (chain ID 4663) and Elysium (chain ID 99901) from your own machine: every contract
+ * has code where the deployment files say, the contracts point at the owner, treasury, attester, keeper and feeds they
+ * list, the pass costs $15 at the feed's price, the Review packages cost $49, $149 and $399, the HYPE/USD feed is
+ * fresh, and the public API answers with cards that follow the published scoring rules. Nothing is signed or sent.
  *
  *   npm install && npm run verify
  *   npm run verify -- --source ../contracts      also rebuilds every contract from that checkout, byte for byte
  *
- * RPC: $ROBINHOOD_RPC_URL or the public endpoint. API: $WEEPHOLE_URL or https://weephole.run.
+ * RPC: $ROBINHOOD_RPC_URL and $ELYSIUM_RPC_URL, or the public endpoints. API: $WEEPHOLE_URL or https://weephole.run.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createPublicClient, defineChain, formatEther, getAddress, http, isAddressEqual, parseAbi, type Address, type Hex } from "viem";
 import deployment from "./deployment-4663.json" with { type: "json" };
+import elysiumDeployment from "./deployment-99901.json" with { type: "json" };
 
 const RPC = process.env.ROBINHOOD_RPC_URL ?? "https://rpc.mainnet.chain.robinhood.com";
+const ELYSIUM_RPC = process.env.ELYSIUM_RPC_URL ?? "https://rpc.elysium.kinetiq.xyz";
 const SITE = (process.env.WEEPHOLE_URL ?? "https://weephole.run").replace(/\/+$/, "");
 const EXPLORER = "https://robinhoodchain.blockscout.com";
 const sourceArg = process.argv.indexOf("--source");
@@ -27,6 +29,15 @@ const C = { pass: getAddress(deployment.contracts.WeepholePass), registry: getAd
 const R = deployment.roles;
 const FEED = getAddress(deployment.external.ChainlinkEthUsd);
 
+const elysium = defineChain({ id: 99901, name: "Elysium", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: { default: { http: [ELYSIUM_RPC] } } });
+const elysiumClient = createPublicClient({ chain: elysium, transport: http(ELYSIUM_RPC, { retryCount: 3, timeout: 20_000 }) });
+const E = {
+  pass: getAddress(elysiumDeployment.contracts.WeepholePass),
+  review: getAddress(elysiumDeployment.contracts.WeepholeReview),
+  feed: getAddress(elysiumDeployment.contracts.WeepholeFeed),
+};
+const ER = elysiumDeployment.roles;
+
 let passed = 0;
 let failed = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -35,11 +46,16 @@ function check(label: string, ok: boolean, detail = "") {
   console.log(`${ok ? "ok  " : "FAIL"}  ${label}${detail ? `  (${detail})` : ""}`);
 }
 const same = (a: string, b: string) => isAddressEqual(getAddress(a), getAddress(b));
-const read = <T>(address: Address, signature: string, args: unknown[] = []) => {
+const readOn = <T>(on: typeof client | typeof elysiumClient, address: Address, signature: string, args: unknown[] = []) => {
   const abi = parseAbi([`function ${signature}`] as unknown as readonly [string]);
   const name = signature.slice(0, signature.indexOf("("));
-  return client.readContract({ address, abi, functionName: name, args } as never) as Promise<T>;
+  return on.readContract({ address, abi, functionName: name, args } as never) as Promise<T>;
 };
+const read = <T>(address: Address, signature: string, args: unknown[] = []) => readOn<T>(client, address, signature, args);
+const readE = <T>(address: Address, signature: string, args: unknown[] = []) => readOn<T>(elysiumClient, address, signature, args);
+// quote = ceil(price × 1e18 / answer): the smallest wei amount worth the price at the feed's answer.
+const ceilOk = (quote: bigint, priceUsd8: bigint, answer: bigint) =>
+  answer > 0n && quote * answer >= priceUsd8 * 10n ** 18n && (quote - 1n) * answer < priceUsd8 * 10n ** 18n;
 async function api<T>(path: string): Promise<T> {
   const r = await fetch(`${SITE}${path}`, { signal: AbortSignal.timeout(30_000) });
   const body = (await r.json()) as T & { error?: { message?: string } };
@@ -87,7 +103,63 @@ check("pass: quote is the price in ETH at the feed's price, rounded up", answer 
 const usd = Number((quote * answer) / 10n ** 18n) / 1e8;
 check("pass: quote is worth $15", Math.abs(usd - 15) < 0.01, `$${usd.toFixed(4)}`);
 
-// 4. the public API (it reports no chain here: these checks hold on any network)
+// 4. Elysium: the pass paid in HYPE, the Review packages, and the HYPE/USD feed both read
+console.log(`\nWeephole on Elysium, read from ${ELYSIUM_RPC}\n`);
+check("the RPC is Elysium (99901)", (await elysiumClient.getChainId()) === 99901);
+for (const [name, address] of [["WeepholePass", E.pass], ["WeepholeReview", E.review], ["WeepholeFeed", E.feed]] as const) {
+  const code = await elysiumClient.getCode({ address });
+  check(`${name} has code at ${address}`, Boolean(code && code.length > 2), code ? `${(code.length - 2) / 2} bytes` : "none");
+}
+for (const [name, d] of Object.entries(elysiumDeployment.deployed)) {
+  const r = await elysiumClient.getTransactionReceipt({ hash: d.tx as Hex });
+  const address = (elysiumDeployment.contracts as Record<string, string>)[name]!;
+  check(`${name} was created by its deployment transaction`, r.status === "success" && !!r.contractAddress && same(r.contractAddress, address) && Number(r.blockNumber) === d.block, `block ${r.blockNumber}`);
+}
+check("pass: owner", same(await readE<Address>(E.pass, "owner() view returns (address)"), ER.owner));
+check("pass: treasury", same(await readE<Address>(E.pass, "treasury() view returns (address)"), ER.treasury));
+check("pass: HYPE/USD feed", same(await readE<Address>(E.pass, "ethUsdFeed() view returns (address)"), E.feed));
+check("review: owner", same(await readE<Address>(E.review, "owner() view returns (address)"), ER.owner));
+check("review: treasury", same(await readE<Address>(E.review, "treasury() view returns (address)"), ER.treasury));
+check("review: HYPE/USD feed", same(await readE<Address>(E.review, "usdFeed() view returns (address)"), E.feed));
+check("feed: owner", same(await readE<Address>(E.feed, "owner() view returns (address)"), ER.owner));
+check("feed: keeper", same(await readE<Address>(E.feed, "keeper() view returns (address)"), ER.keeper));
+
+const hypeDescription = await readE<string>(E.feed, "description() view returns (string)");
+const hypeDecimals = await readE<number>(E.feed, "decimals() view returns (uint8)");
+check("feed: HYPE / USD with 8 decimals", hypeDescription === "HYPE / USD" && Number(hypeDecimals) === 8, hypeDescription);
+const [, hype, , updatedAt] = await readE<readonly [bigint, bigint, bigint, bigint, bigint]>(E.feed, "latestRoundData() view returns (uint80, int256, uint256, uint256, uint80)");
+const head = await elysiumClient.getBlock();
+const maxAge = await readE<bigint>(E.pass, "MAX_STALENESS() view returns (uint256)");
+const age = Number(head.timestamp - updatedAt);
+check(
+  "feed: fresh, inside the pass's staleness limit",
+  hype > 0n && updatedAt > 0n && updatedAt <= head.timestamp && BigInt(age) <= maxAge,
+  `$${(Number(hype) / 1e8).toFixed(4)}, ${Math.floor(age / 3600)} h ${Math.floor((age % 3600) / 60)} min old, limit ${Number(maxAge) / 3600} h`,
+);
+
+const ep = elysiumDeployment.parameters;
+const hypePassPrice = await readE<bigint>(E.pass, "priceUsd8() view returns (uint256)");
+check("pass: price", hypePassPrice.toString() === ep.passPriceUsd8, `$${Number(hypePassPrice) / 1e8}`);
+const hypePeriod = await readE<bigint>(E.pass, "PERIOD() view returns (uint256)");
+check("pass: one pass is 30 days", Number(hypePeriod) === ep.passPeriodSeconds && Number(hypePeriod) === 30 * 86_400);
+const hypeQuote = await readE<bigint>(E.pass, "quote(uint8) view returns (uint256)", [1]);
+check("pass: quote is the price in HYPE at the feed's price, rounded up", ceilOk(hypeQuote, hypePassPrice, hype), `${formatEther(hypeQuote)} HYPE`);
+const hypeUsd = Number((hypeQuote * hype) / 10n ** 18n) / 1e8;
+check("pass: quote is worth $15", Math.abs(hypeUsd - 15) < 0.01, `$${hypeUsd.toFixed(4)}`);
+
+const packages = await readE<number>(E.review, "PACKAGES() view returns (uint8)");
+check("review: three packages", Number(packages) === 3);
+const LIST: Record<string, number> = { "Token Review": 49, "Project Review": 149, "Protocol Review": 399 };
+for (const [id, pkg] of Object.entries(ep.reviewPackages)) {
+  const price = await readE<bigint>(E.review, "priceUsd8(uint8) view returns (uint256)", [Number(id)]);
+  const list = LIST[pkg.name] ?? 0;
+  check(`review: ${pkg.name} is $${list}`, price.toString() === pkg.priceUsd8 && price === BigInt(list) * 10n ** 8n, `$${Number(price) / 1e8}`);
+  const q = await readE<bigint>(E.review, "quote(uint8) view returns (uint256)", [Number(id)]);
+  check(`review: ${pkg.name} quote is its price in HYPE at the feed's price, rounded up`, ceilOk(q, price, hype), `${formatEther(q)} HYPE`);
+}
+
+// 5. the public API (it reports no chain here: these checks hold on any network)
+console.log(`\nThe public API at ${SITE}\n`);
 const health = await api<{ ok: boolean; queueDepth: number }>("/v1/health");
 check("API is up", health.ok === true, `${health.queueDepth} scans waiting`);
 const feed = await api<{ total: number; items: { slug: string; href: string; score: number; word: string }[] }>("/v1/checks");
@@ -124,19 +196,19 @@ if (first) {
   check("share image is a 1600 x 900 PNG", r.ok && isPng && png.readUInt32BE(16) === 1600 && png.readUInt32BE(20) === 900, `/card/${first.slug}/share.png`);
 }
 
-// 5. links
+// 6. links
 for (const [label, url] of [["site", SITE], ["explorer", `${EXPLORER}/address/${C.pass}`]] as const) {
   const r = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
   check(`${label} answers`, Boolean(r && r.status < 400), `${url} ${r?.status ?? "unreachable"}`);
 }
 
-// 6. optional: the byte-for-byte rebuild
+// 7. optional: the byte-for-byte rebuild
 if (SOURCE) {
   const script = join(SOURCE, "script/reproduce.mjs");
   if (!existsSync(script)) check("--source has script/reproduce.mjs", false, SOURCE);
   else {
     try {
-      const out = execFileSync("node", [script], { encoding: "utf8", env: { ...process.env, ROBINHOOD_RPC_URL: RPC } });
+      const out = execFileSync("node", [script], { encoding: "utf8", env: { ...process.env, ROBINHOOD_RPC_URL: RPC, ELYSIUM_RPC_URL: ELYSIUM_RPC } });
       check("every deployed contract rebuilds from the sources", /Every deployed contract rebuilds/.test(out), `${out.split("\n").filter((l) => /same code/.test(l)).length} addresses`);
     } catch (e) {
       check("every deployed contract rebuilds from the sources", false, String((e as { stdout?: string }).stdout ?? e).split("\n").slice(-2).join(" "));
