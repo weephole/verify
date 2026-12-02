@@ -1,7 +1,7 @@
 # Weephole verify
 
-Checks [Weephole](https://weephole.run) on Robinhood Chain (chain ID 4663) and Elysium (chain ID 99901) from your own
-machine, with your own RPCs if you like. Nothing is signed or sent.
+Checks [Weephole](https://weephole.run) on Elysium (chain ID 99901) and on Robinhood Chain (chain ID 4663), where it
+launched, from your own machine, with your own RPCs if you like. Nothing is signed or sent.
 
 ```bash
 git clone https://github.com/weephole/verify && cd verify
@@ -47,7 +47,7 @@ ok    card v4-periphery: score follows the published weights and limits  (91 STR
 
 - `npm run verify -- --source ../contracts` also rebuilds every deployed contract from a checkout of
   [weephole/contracts](https://github.com/weephole/contracts) and compares it with the chain, byte for byte.
-- `ROBINHOOD_RPC_URL`, `ELYSIUM_RPC_URL` and `WEEPHOLE_URL` point it elsewhere.
+- `ELYSIUM_RPC_URL`, `ROBINHOOD_RPC_URL` and `WEEPHOLE_URL` point it elsewhere.
 
 ## License
 
