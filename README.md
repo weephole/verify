@@ -18,9 +18,10 @@ What it checks:
    owner and the attester.
 3. **Price.** One pass is $15 for 30 days. The feed is ETH / USD with 8 decimals, and `quote(1)` is exactly $15 in ETH
    at the feed's latest answer, rounded up to the next wei.
-4. **Elysium.** `WeepholePass`, `WeepholeReview` and `WeepholeFeed` have code at the addresses in
-   `src/deployment-99901.json`, each created by the transaction and block listed there. The pass and `WeepholeReview`
-   point at that owner, treasury and `WeepholeFeed`, and the feed at the same owner and its keeper. The feed is
+4. **Elysium.** `WeepholeRegistry`, `WeepholePass`, `WeepholeReview` and `WeepholeFeed` have code at the addresses in
+   `src/deployment-99901.json`, each created by the transaction and block listed there. The registry, where released
+   scans of verified projects are recorded, points at that owner and its attester. The pass and `WeepholeReview` point
+   at that owner, treasury and `WeepholeFeed`, and the feed at the same owner and its keeper. The feed is
    HYPE / USD with 8 decimals and its latest answer is inside the pass's 26 hour limit. One pass is $15 for 30 days,
    Token Review is $49, Project Review $149 and Protocol Review $399, and each quote is exactly that price in HYPE at
    the feed's latest answer, rounded up to the next wei.

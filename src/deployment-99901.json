@@ -4,6 +4,7 @@
   "contracts": {
     "WeepholeFeed": "0xd67857cd2f52114820B7B49966032785320134e3",
     "WeepholePass": "0x23076B109fB4657B2023805ac77D3c09C2936526",
+    "WeepholeRegistry": "0x9c8c11d21C73aCB373AdbC57B7f8429b3b477f04",
     "WeepholeReview": "0xb2B96dEEb0C406A9c4d2ac79841DC81FAf2914E3"
   },
   "deployed": {
@@ -18,12 +19,17 @@
     "WeepholeReview": {
       "block": 15406612,
       "tx": "0x675e0ab18328a188a68d4fa1f2c0a812ca2be7e9c5fc180100a44329e6e06c42"
+    },
+    "WeepholeRegistry": {
+      "block": 15643188,
+      "tx": "0xe3be6f78537a538cc5e3dd76050939878e4fef8ab9877260dbb6421b3ae5a188"
     }
   },
   "roles": {
     "owner": "0x45349F810FB34D96BDbf9e2c8f43f2a3858e5Ee8",
     "treasury": "0xFD55BEE222b01A1bf3De761973f730561a01730C",
-    "keeper": "0x4E0fd8E14403b573270B36e5ab2EdfF6F683Ba21"
+    "keeper": "0x4E0fd8E14403b573270B36e5ab2EdfF6F683Ba21",
+    "attester": "0x28b68c242f26d559893b49A9a3982cac3da19549"
   },
   "parameters": {
     "passPriceUsd8": "1500000000",

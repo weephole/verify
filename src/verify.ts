@@ -35,6 +35,7 @@ const E = {
   pass: getAddress(elysiumDeployment.contracts.WeepholePass),
   review: getAddress(elysiumDeployment.contracts.WeepholeReview),
   feed: getAddress(elysiumDeployment.contracts.WeepholeFeed),
+  registry: getAddress(elysiumDeployment.contracts.WeepholeRegistry),
 };
 const ER = elysiumDeployment.roles;
 
@@ -103,10 +104,10 @@ check("pass: quote is the price in ETH at the feed's price, rounded up", answer 
 const usd = Number((quote * answer) / 10n ** 18n) / 1e8;
 check("pass: quote is worth $15", Math.abs(usd - 15) < 0.01, `$${usd.toFixed(4)}`);
 
-// 4. Elysium: the pass paid in HYPE, the Review packages, and the HYPE/USD feed both read
+// 4. Elysium: the registry of released scans, the pass paid in HYPE, the Review packages, and the HYPE/USD feed both read
 console.log(`\nWeephole on Elysium, read from ${ELYSIUM_RPC}\n`);
 check("the RPC is Elysium (99901)", (await elysiumClient.getChainId()) === 99901);
-for (const [name, address] of [["WeepholePass", E.pass], ["WeepholeReview", E.review], ["WeepholeFeed", E.feed]] as const) {
+for (const [name, address] of [["WeepholeRegistry", E.registry], ["WeepholePass", E.pass], ["WeepholeReview", E.review], ["WeepholeFeed", E.feed]] as const) {
   const code = await elysiumClient.getCode({ address });
   check(`${name} has code at ${address}`, Boolean(code && code.length > 2), code ? `${(code.length - 2) / 2} bytes` : "none");
 }
@@ -123,6 +124,8 @@ check("review: treasury", same(await readE<Address>(E.review, "treasury() view r
 check("review: HYPE/USD feed", same(await readE<Address>(E.review, "usdFeed() view returns (address)"), E.feed));
 check("feed: owner", same(await readE<Address>(E.feed, "owner() view returns (address)"), ER.owner));
 check("feed: keeper", same(await readE<Address>(E.feed, "keeper() view returns (address)"), ER.keeper));
+check("registry on Elysium: owner", same(await readE<Address>(E.registry, "owner() view returns (address)"), ER.owner));
+check("registry on Elysium: attester", same(await readE<Address>(E.registry, "attester() view returns (address)"), ER.attester));
 
 const hypeDescription = await readE<string>(E.feed, "description() view returns (string)");
 const hypeDecimals = await readE<number>(E.feed, "decimals() view returns (uint8)");
