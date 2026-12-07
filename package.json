@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": { "verify": "tsx src/verify.ts", "typecheck": "tsc --noEmit" },
-  "dependencies": { "viem": "^2.21.0" },
+  "dependencies": { "viem": "^2.58.10" },
   "devDependencies": { "tsx": "^4.19.0", "typescript": "^5.9.3", "@types/node": "^22.0.0" },
   "repository": { "type": "git", "url": "https://github.com/weephole/verify" },
   "homepage": "https://weephole.run"
