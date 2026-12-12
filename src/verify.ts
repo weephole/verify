@@ -1,8 +1,9 @@
 /**
  * Checks Weephole on Robinhood Chain (chain ID 4663) and Elysium (chain ID 99901) from your own machine: every contract
  * has code where the deployment files say, the contracts point at the owner, treasury, attester, keeper and feeds they
- * list, the pass costs $15 at the feed's price, the Review packages cost $49, $149 and $399, the HYPE/USD feed is
- * fresh, and the public API answers with cards that follow the published scoring rules. Nothing is signed or sent.
+ * list, the pass costs $15 at the feed's price, the Review packages cost $49, $149 and $399 on both chains, the router
+ * charges 0.5% (0.3% for Pro) with no owner, the HYPE/USD feed is fresh, and the public API answers with cards that
+ * follow the published scoring rules. Nothing is signed or sent.
  *
  *   npm install && npm run verify
  *   npm run verify -- --source ../contracts      also rebuilds every contract from that checkout, byte for byte
@@ -25,7 +26,12 @@ const SOURCE = sourceArg > 0 ? resolve(process.argv[sourceArg + 1] ?? "") : unde
 
 const chain = defineChain({ id: 4663, name: "Robinhood Chain", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
 const client = createPublicClient({ chain, transport: http(RPC, { retryCount: 3, timeout: 20_000 }) });
-const C = { pass: getAddress(deployment.contracts.WeepholePass), registry: getAddress(deployment.contracts.WeepholeRegistry) };
+const C = {
+  pass: getAddress(deployment.contracts.WeepholePass),
+  registry: getAddress(deployment.contracts.WeepholeRegistry),
+  review: getAddress(deployment.contracts.WeepholeReview),
+  router: getAddress(deployment.contracts.WeepholeRouter),
+};
 const R = deployment.roles;
 const FEED = getAddress(deployment.external.ChainlinkEthUsd);
 
@@ -68,7 +74,7 @@ console.log(`Weephole on Robinhood Chain, read from ${RPC}\n`);
 
 // 1. chain, code and deployment transactions
 check("the RPC is Robinhood Chain (4663)", (await client.getChainId()) === 4663);
-for (const [name, address] of [["WeepholePass", C.pass], ["WeepholeRegistry", C.registry], ["Chainlink ETH/USD", FEED]] as const) {
+for (const [name, address] of [["WeepholeRegistry", C.registry], ["WeepholePass", C.pass], ["WeepholeReview", C.review], ["WeepholeRouter", C.router], ["Chainlink ETH/USD", FEED]] as const) {
   const code = await client.getCode({ address });
   check(`${name} has code at ${address}`, Boolean(code && code.length > 2), code ? `${(code.length - 2) / 2} bytes` : "none");
 }
@@ -86,6 +92,13 @@ check("registry: owner", same(await read<Address>(C.registry, "owner() view retu
 check("registry: attester", same(await read<Address>(C.registry, "attester() view returns (address)"), R.attester));
 const records = await read<bigint>(C.registry, "count() view returns (uint256)");
 check("registry: answers its record count", typeof records === "bigint", `${records} records`);
+check("review: owner", same(await read<Address>(C.review, "owner() view returns (address)"), R.owner));
+check("review: treasury", same(await read<Address>(C.review, "treasury() view returns (address)"), R.treasury));
+check("review: ETH/USD feed", same(await read<Address>(C.review, "usdFeed() view returns (address)"), FEED));
+check("router: treasury", same(await read<Address>(C.router, "treasury() view returns (address)"), R.treasury));
+check("router: pass", same(await read<Address>(C.router, "pass() view returns (address)"), C.pass));
+const ownerless = await read<Address>(C.router, "owner() view returns (address)").then(() => false, () => true);
+check("router: has no owner", ownerless);
 
 // 3. the pass price
 const p = deployment.parameters;
@@ -103,6 +116,24 @@ const target = priceUsd8 * 10n ** 18n;
 check("pass: quote is the price in ETH at the feed's price, rounded up", answer > 0n && quote * answer >= target && (quote - 1n) * answer < target, `${formatEther(quote)} ETH at $${(Number(answer) / 1e8).toFixed(2)}`);
 const usd = Number((quote * answer) / 10n ** 18n) / 1e8;
 check("pass: quote is worth $15", Math.abs(usd - 15) < 0.01, `$${usd.toFixed(4)}`);
+
+// 3b. the Review packages in ETH, and the router's fee rates
+const LIST: Record<string, number> = { "Token Review": 49, "Project Review": 149, "Protocol Review": 399 };
+check("review: three packages", Number(await read<number>(C.review, "PACKAGES() view returns (uint8)")) === 3);
+for (const [id, pkg] of Object.entries(p.reviewPackages)) {
+  const price = await read<bigint>(C.review, "priceUsd8(uint8) view returns (uint256)", [Number(id)]);
+  const list = LIST[pkg.name] ?? 0;
+  check(`review: ${pkg.name} is $${list}`, price.toString() === pkg.priceUsd8 && price === BigInt(list) * 10n ** 8n, `$${Number(price) / 1e8}`);
+  const q = await read<bigint>(C.review, "quote(uint8) view returns (uint256)", [Number(id)]);
+  check(`review: ${pkg.name} quote is its price in ETH at the feed's price, rounded up`, ceilOk(q, price, answer), `${formatEther(q)} ETH`);
+}
+const feeBps = await read<bigint>(C.router, "feeBps() view returns (uint256)");
+const proFeeBps = await read<bigint>(C.router, "proFeeBps() view returns (uint256)");
+check("router: fee 0.5%, Pro fee 0.3%", Number(feeBps) === p.routerFeeBps && Number(proFeeBps) === p.routerProFeeBps, `${feeBps} and ${proFeeBps} bps`);
+const [anyoneBps, anyonePro] = await read<readonly [bigint, boolean]>(C.router, "feeBpsOf(address) view returns (uint256, bool)", ["0x000000000000000000000000000000000000dEaD"]);
+check("router: an account without a pass pays the standard rate", Number(anyoneBps) === p.routerFeeBps && anyonePro === false, `${anyoneBps} bps`);
+const routerEth = await client.getBalance({ address: C.router });
+check("router: holds no ETH between trades", routerEth === 0n, `${formatEther(routerEth)} ETH`);
 
 // 4. Elysium: the registry of released scans, the pass paid in HYPE, the Review packages, and the HYPE/USD feed both read
 console.log(`\nWeephole on Elysium, read from ${ELYSIUM_RPC}\n`);
@@ -152,7 +183,6 @@ check("pass: quote is worth $15", Math.abs(hypeUsd - 15) < 0.01, `$${hypeUsd.toF
 
 const packages = await readE<number>(E.review, "PACKAGES() view returns (uint8)");
 check("review: three packages", Number(packages) === 3);
-const LIST: Record<string, number> = { "Token Review": 49, "Project Review": 149, "Protocol Review": 399 };
 for (const [id, pkg] of Object.entries(ep.reviewPackages)) {
   const price = await readE<bigint>(E.review, "priceUsd8(uint8) view returns (uint256)", [Number(id)]);
   const list = LIST[pkg.name] ?? 0;
